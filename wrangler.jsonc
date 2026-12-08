@@ -1,7 +1,9 @@
 {
   "name": "dautruongkpi-web",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-08",
   "assets": {
-    "directory": "."
+    "directory": ".",
+    "binding": "ASSETS"
   }
 }
