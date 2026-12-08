@@ -3,10 +3,142 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Đấu Trường KPI - Đang khởi tạo</title>
+  <title>Đấu Trường KPI - Game Đố Vui Công Sở Thời Gian Thực</title>
+  <meta name="description" content="Đấu trường đố vui sinh tồn giờ nghỉ trưa dành cho dân văn phòng. Tạo phòng mã PIN 6 số, chơi ngay không cần cài đặt!" />
+  <meta property="og:title" content="⚔️ Đấu Trường KPI - Thử Thách Sinh Tồn Công Sở" />
+  <meta property="og:description" content="Nhập mã PIN 6 số để so trình độ nhạy bén cùng đồng nghiệp giờ nghỉ trưa!" />
+  <meta property="og:url" content="https://dautruongkpi.com" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/mobile.css" />
 </head>
-<body style="font-family: sans-serif; text-align: center; padding-top: 20vh;">
-  <h1>⚔️ Đấu Trường KPI (dautruongkpi.com)</h1>
-  <p>Hệ thống hạ tầng Giai đoạn 1 đã kết nối thành công!</p>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>⚔️ Đấu Trường KPI</span>
+      <span class="brand-badge">BETA</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-bosskey" class="btn-boss" title="Phím tắt Esc">📊 Sếp Tới! [Esc]</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- MÀN HÌNH 1: SẢNH CHÍNH -->
+    <section id="screen-home" class="card">
+      <h1 class="hero-title">Đấu Trường Sinh Tồn Công Sở</h1>
+      <p class="hero-sub">Giải trí 3 phút giờ nghỉ trưa • Bấm link là chiến • Sếp tới bấm Esc</p>
+
+      <div class="input-group">
+        <label for="input-name">Tên hiển thị của bạn</label>
+        <input type="text" id="input-name" placeholder="Ví dụ: Lan Kế Toán, Minh Dev..." maxlength="24" />
+      </div>
+
+      <div class="mode-grid">
+        <button id="btn-solo" class="btn btn-secondary">⚡ Luyện tập Solo</button>
+        <button id="btn-create-room" class="btn btn-primary">🔑 Tạo phòng PIN 6 số</button>
+        <button onclick="document.getElementById('input-pin').focus()" class="btn btn-accent">🎯 Vào phòng đấu</button>
+      </div>
+
+      <div class="pin-join-box">
+        <input type="text" id="input-pin" class="pin-input" placeholder="Nhập 6 số PIN" maxlength="6" inputmode="numeric" />
+        <button id="btn-join-room" class="btn btn-primary">Tham gia</button>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH 2: SẢNH CHỜ PHÒNG ĐẤU -->
+    <section id="screen-lobby" class="card hidden">
+      <div class="pin-banner">
+        <div style="font-size: 0.85rem; color: #94a3b8;">MÃ PHÒNG ĐẤU (GỬI VÀO NHÓM CHAT CÔNG TY)</div>
+        <div id="lobby-pin" class="pin-code">000000</div>
+        <div id="lobby-count" style="font-size: 0.85rem; color: #10b981;">1/20 đồng nghiệp</div>
+      </div>
+
+      <div id="lobby-players" class="player-list"></div>
+
+      <div class="reaction-bar">
+        <button class="reaction-btn" data-emoji="☕">☕</button>
+        <button class="reaction-btn" data-emoji="🔥">🔥</button>
+        <button class="reaction-btn" data-emoji="😂">😂</button>
+        <button class="reaction-btn" data-emoji="💸">💸</button>
+      </div>
+
+      <div id="host-controls">
+        <button id="btn-start-match" class="btn btn-primary" style="width: 100%;">🚀 Bắt đầu trận đấu ngay</button>
+      </div>
+      <p id="guest-wait-msg" class="hidden" style="text-align: center; color: #94a3b8; margin-top: 12px;">
+        Đang chờ chủ phòng bấm bắt đầu...
+      </p>
+    </section>
+
+    <!-- MÀN HÌNH 3: ĐẤU TRƯỜNG CÂU HỎI -->
+    <section id="screen-arena" class="card hidden">
+      <div class="arena-header">
+        <span id="arena-progress">Câu 1/8</span>
+        <strong id="arena-score" style="color: #f59e0b;">Điểm: 0</strong>
+      </div>
+      <div class="timer-bar-wrap">
+        <div id="timer-bar" class="timer-bar"></div>
+      </div>
+
+      <div class="q-meta">
+        <span id="q-category" class="tag">Văn hóa công sở</span>
+        <span id="q-type" class="tag">⏱️ 12 giây</span>
+      </div>
+      <h2 id="q-text" class="q-text">Đang tải câu hỏi...</h2>
+
+      <div id="options-list" class="options-list"></div>
+      <div id="fun-fact-box" class="fun-fact-box hidden"></div>
+
+      <div class="lifelines">
+        <button id="life-fifty" class="lifeline-btn">✂️ Hỏi ý kiến HR (50/50)</button>
+        <button id="life-skip" class="lifeline-btn">🏖️ Xin nghỉ phép (Bỏ qua)</button>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH 4: BẢNG XẾP HẠNG VINH DANH -->
+    <section id="screen-result" class="card hidden">
+      <h2 class="hero-title">🏆 Bảng Vàng KPI Trận Đấu</h2>
+      <p class="hero-sub">Chụp màn hình gửi ngay vào nhóm chat để nhận trà sữa từ người thua cuộc!</p>
+      <div id="result-leaderboard" style="margin-bottom: 20px;"></div>
+      <button id="btn-back-home" class="btn btn-primary" style="width: 100%;">🔄 Về sảnh chính</button>
+    </section>
+  </main>
+
+  <!-- MÀN HÌNH NGỤY TRANG EXCEL (BOSS KEY) -->
+  <div id="excel-camouflage" class="hidden">
+    <div class="excel-ribbon">
+      <strong>📊 Bao_Cao_Tong_Hop_KPI_Quy4_2026.xlsx - Excel</strong>
+      <span>Nhấn phím Esc (hoặc nhấp đúp ô A1) để quay lại</span>
+    </div>
+    <div class="excel-formula">
+      <strong id="excel-exit-cell" style="cursor: pointer;">A1</strong>
+      <span>fx &nbsp; =SUM(D5:D12)</span>
+    </div>
+    <div class="excel-grid-wrap">
+      <table class="excel-table">
+        <thead>
+          <tr>
+            <th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th>1</th><td><strong>BÁO CÁO TIẾN ĐỘ KPI CÁC PHÒNG BAN</strong></td><td></td><td></td><td></td><td></td></tr>
+          <tr><th>2</th><td>Phòng ban</td><td>Chỉ tiêu Quý 4</td><td>Thực đạt</td><td>Tỷ lệ (%)</td><td>Đánh giá</td></tr>
+          <tr><th>3</th><td>Phòng Kinh Doanh</td><td class="num">1.200.000.000</td><td class="num">1.185.000.000</td><td class="num">98,75%</td><td>Đạt tiến độ</td></tr>
+          <tr><th>4</th><td>Phòng Marketing</td><td class="num">45.000</td><td class="num">47.200</td><td class="num">104,89%</td><td>Vượt KPI</td></tr>
+          <tr><th>5</th><td>Phòng Vận Hành</td><td class="num">99,50%</td><td class="num">99,62%</td><td class="num">100,12%</td><td>Ổn định</td></tr>
+          <tr><th>6</th><td>Phòng Nhân Sự</td><td class="num">18</td><td class="num">18</td><td class="num">100,00%</td><td>Hoàn thành</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="excel-tabs">
+      <span class="excel-tab active">Tong_Hop_KPI</span>
+      <span class="excel-tab">Chi_Tiet_Doanh_Thu</span>
+      <span class="excel-tab">Ngan_Sach_2026</span>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
 </body>
 </html>

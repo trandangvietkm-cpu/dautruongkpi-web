@@ -1,0 +1,35 @@
+@media (max-width: 640px) {
+  .container {
+    margin: 12px auto;
+    padding: 0 12px;
+  }
+
+  .card {
+    padding: 18px 14px;
+  }
+
+  .hero-title {
+    font-size: 1.4rem;
+  }
+
+  .mode-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .player-list {
+    grid-template-columns: 1fr;
+  }
+
+  .q-text {
+    font-size: 1.1rem;
+  }
+
+  .lifelines {
+    flex-direction: column;
+  }
+
+  .pin-code {
+    font-size: 2rem;
+    letter-spacing: 5px;
+  }
+}
