@@ -1,4 +1,4 @@
-const CACHE_NAME = "dautruongkpi-v2";
+const CACHE_NAME = "dautruongkpi-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,8 @@ const ASSETS = [
   "./js/app.js",
   "./js/arena.js",
   "./js/questions.js",
-  "./js/bosskey.js"
+  "./js/bosskey.js",
+  "./js/sound.js"
 ];
 
 self.addEventListener("install", (event) => {

@@ -1,6 +1,15 @@
 import { QUESTION_CATEGORIES, getQuizSet } from "./questions.js";
 import { initBossKey } from "./bosskey.js";
 import {
+  initSoundToggle,
+  playClick,
+  playTick,
+  playCorrect,
+  playWrong,
+  playDeadline,
+  playVictory
+} from "./sound.js";
+import {
   createArenaRoom,
   joinArenaRoom,
   subscribeRoom,
@@ -31,6 +40,7 @@ let state = {
   questionStartLocal: 0,
   durationSec: 12,
   penaltyMs: 0,
+  lastTickSec: -1,
   appliedDeadlines: new Set(),
   unsubscribe: null,
   lifelines: { fifty: true, skip: true, deadline: true },
@@ -61,8 +71,8 @@ function getSelectedQuizConfig() {
 
 window.addEventListener("DOMContentLoaded", () => {
   initBossKey();
+  initSoundToggle();
 
-  // Nạp danh sách chủ đề
   const catSelect = document.getElementById("select-category");
   if (catSelect) {
     catSelect.innerHTML = QUESTION_CATEGORIES.map(
@@ -73,7 +83,6 @@ window.addEventListener("DOMContentLoaded", () => {
   const savedName = localStorage.getItem("dtkpi_name");
   if (savedName) document.getElementById("input-name").value = savedName;
 
-  // Tự động điền mã phòng nếu mở qua link mời ?pin=XXXXXX
   const urlPin = new URLSearchParams(window.location.search).get("pin");
   if (urlPin && /^\d{6}$/.test(urlPin)) {
     const pinInput = document.getElementById("input-pin");
@@ -92,6 +101,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-solo").addEventListener("click", () => {
     const name = getPlayerName();
     if (!name) return;
+    playClick();
     const { category, count } = getSelectedQuizConfig();
     resetMatchState("solo", name);
     state.questions = getQuizSet(count, category);
@@ -102,6 +112,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-create-room").addEventListener("click", async () => {
     const name = getPlayerName();
     if (!name) return;
+    playClick();
     const btn = document.getElementById("btn-create-room");
     btn.disabled = true;
     btn.textContent = "Đang tạo phòng...";
@@ -132,6 +143,7 @@ window.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
+    playClick();
     try {
       resetMatchState("multi", name);
       const { roomCode, uid } = await joinArenaRoom(pin, name);
@@ -144,15 +156,20 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  document.getElementById("btn-copy-invite").addEventListener("click", copyRoomInviteLink);
+  document.getElementById("btn-copy-invite").addEventListener("click", () => {
+    playClick();
+    copyRoomInviteLink();
+  });
 
   document.getElementById("btn-start-match").addEventListener("click", async () => {
     if (!state.isHost || !state.roomCode) return;
+    playClick();
     await advanceArenaQuestion(state.roomCode, 0, false);
   });
 
   document.querySelectorAll(".reaction-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      playClick();
       if (state.roomCode) sendRoomReaction(state.roomCode, btn.dataset.emoji);
     });
   });
@@ -160,9 +177,13 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("life-fifty").addEventListener("click", useFiftyFifty);
   document.getElementById("life-skip").addEventListener("click", useSkipQuestion);
   document.getElementById("life-deadline").addEventListener("click", useSendDeadline);
-  document.getElementById("btn-copy-result").addEventListener("click", copyLeaderboardShare);
+  document.getElementById("btn-copy-result").addEventListener("click", () => {
+    playClick();
+    copyLeaderboardShare();
+  });
 
   document.getElementById("btn-back-home").addEventListener("click", () => {
+    playClick();
     if (state.unsubscribe) state.unsubscribe();
     clearInterval(state.timerId);
     window.history.replaceState({}, "", window.location.pathname);
@@ -188,6 +209,7 @@ function resetMatchState(mode, name) {
     questionStartLocal: 0,
     durationSec: 12,
     penaltyMs: 0,
+    lastTickSec: -1,
     appliedDeadlines: new Set(),
     unsubscribe: null,
     lifelines: { fifty: true, skip: true, deadline: mode === "multi" },
@@ -234,6 +256,7 @@ function enterLobby(roomCode) {
           if (attackerUid !== state.uid && !state.appliedDeadlines.has(attackerUid)) {
             state.appliedDeadlines.add(attackerUid);
             state.penaltyMs += 3000;
+            playDeadline();
             showDeadlineAlert(`🚨 ${info.senderName} vừa gửi Deadline gấp! Bạn bị trừ 3 giây!`);
           }
         });
@@ -292,6 +315,7 @@ function renderQuestion(qIdx) {
   state.currentQ = qIdx;
   state.answered = false;
   state.penaltyMs = 0;
+  state.lastTickSec = -1;
   state.appliedDeadlines = new Set();
 
   const q = state.questions[qIdx];
@@ -343,6 +367,14 @@ function startQuestionTimer() {
     const pct = Math.max(0, 100 - (personalElapsed / totalMs) * 100);
     bar.style.width = `${pct}%`;
 
+    // Tiếng tích tắc nhẹ trong 3 giây cuối
+    const remainingMs = Math.max(0, totalMs - personalElapsed);
+    const remainingSec = Math.ceil(remainingMs / 1000);
+    if (!state.answered && remainingSec > 0 && remainingSec <= 3 && remainingSec !== state.lastTickSec) {
+      state.lastTickSec = remainingSec;
+      playTick(remainingSec === 1);
+    }
+
     if (personalElapsed >= totalMs && !state.answered) {
       handleSelectOption(-1);
     }
@@ -389,6 +421,12 @@ async function handleSelectOption(choiceIdx) {
     }
   }
 
+  if (isCorrect) {
+    playCorrect();
+  } else {
+    playWrong();
+  }
+
   buttons.forEach((btn, idx) => {
     if (idx === correctIndex) btn.classList.add("correct");
     if (idx === choiceIdx && !isCorrect) btn.classList.add("wrong");
@@ -421,6 +459,7 @@ async function useFiftyFifty() {
   const q = state.questions[state.currentQ];
   if (q.options.length <= 2) return;
 
+  playClick();
   state.lifelines.fifty = false;
   document.getElementById("life-fifty").disabled = true;
 
@@ -460,6 +499,7 @@ async function useSkipQuestion() {
     state.streak = graded.streak;
   }
 
+  playCorrect();
   document.getElementById("arena-score").textContent = `Điểm: ${state.score} 🔥x${state.streak}`;
   const funBox = document.getElementById("fun-fact-box");
   funBox.textContent = "🏖️ Đã dùng phép năm bỏ qua câu này (+80đ bảo toàn chuỗi)!";
@@ -473,6 +513,7 @@ async function useSendDeadline() {
 
   try {
     await requestWorkerGrade(state.roomCode, state.currentQ, "deadline");
+    playDeadline();
     const toast = document.getElementById("deadline-toast");
     toast.textContent = "📩 Đã gửi Deadline gấp! Toàn bộ đối thủ vừa bị trừ 3 giây!";
     toast.classList.remove("hidden");
@@ -504,6 +545,7 @@ function launchConfetti() {
 function renderResults() {
   showScreen("result");
   launchConfetti();
+  playVictory();
   const board = document.getElementById("result-leaderboard");
 
   let ranking = [];
