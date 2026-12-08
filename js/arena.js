@@ -57,9 +57,12 @@ export async function createArenaRoom(hostName, questions, maxPlayers = 20) {
   const uid = await initPlayerSession();
   const roomCode = Math.floor(100000 + Math.random() * 900000).toString();
 
+  // Tách riêng đáp án bí mật vào room_secrets và xóa khỏi nhánh công khai
   const secretAnswers = {};
-  questions.forEach((q, idx) => {
+  const publicQuestions = questions.map((q, idx) => {
     secretAnswers[idx] = q.answer_index;
+    const { answer_index, ...safeQuestion } = q;
+    return safeQuestion;
   });
 
   const updates = {
@@ -69,10 +72,10 @@ export async function createArenaRoom(hostName, questions, maxPlayers = 20) {
       currentQ: 0,
       qStartTime: 0,
       maxPlayers,
-      totalQuestions: questions.length,
+      totalQuestions: publicQuestions.length,
       createdAt: serverTimestamp()
     },
-    [`rooms/${roomCode}/questions`]: questions,
+    [`rooms/${roomCode}/questions`]: publicQuestions,
     [`rooms/${roomCode}/players/${uid}`]: {
       name: hostName,
       score: 0,
@@ -147,14 +150,14 @@ export async function advanceArenaQuestion(roomCode, nextIndex, isFinished = fal
   });
 }
 
-export async function recordArenaAnswer(roomCode, qIndex, choice, elapsedMs, newScore, newStreak) {
-  if (!currentUid) return;
-  await set(ref(db, `rooms/${roomCode}/answers/${qIndex}/${currentUid}`), {
-    choice,
-    elapsedMs
+export async function requestWorkerGrade(roomCode, qIndex, action, choice = -1) {
+  if (!currentUid) throw new Error("Chưa xác thực phiên chơi");
+  const res = await fetch("/api/grade", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ roomCode, uid: currentUid, qIndex, action, choice })
   });
-  await update(ref(db, `rooms/${roomCode}/players/${currentUid}`), {
-    score: newScore,
-    streak: newStreak
-  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Lỗi chấm điểm máy chủ");
+  return data;
 }

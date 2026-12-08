@@ -6,7 +6,7 @@ import {
   subscribeRoom,
   sendRoomReaction,
   advanceArenaQuestion,
-  recordArenaAnswer
+  requestWorkerGrade
 } from "./arena.js";
 
 const screens = {
@@ -17,7 +17,7 @@ const screens = {
 };
 
 let state = {
-  mode: "solo", // 'solo' | 'multi'
+  mode: "solo",
   playerName: "",
   roomCode: null,
   uid: null,
@@ -50,7 +50,6 @@ function getPlayerName() {
   return raw;
 }
 
-// Khởi động
 window.addEventListener("DOMContentLoaded", () => {
   initBossKey();
   const savedName = localStorage.getItem("dtkpi_name");
@@ -60,7 +59,6 @@ window.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
-  // Chơi nhanh Solo
   document.getElementById("btn-solo").addEventListener("click", () => {
     const name = getPlayerName();
     if (!name) return;
@@ -70,7 +68,6 @@ window.addEventListener("DOMContentLoaded", () => {
     renderQuestion(0);
   });
 
-  // Tạo phòng PIN 6 số
   document.getElementById("btn-create-room").addEventListener("click", async () => {
     const name = getPlayerName();
     if (!name) return;
@@ -94,7 +91,6 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Tham gia phòng bằng PIN
   document.getElementById("btn-join-room").addEventListener("click", async () => {
     const name = getPlayerName();
     if (!name) return;
@@ -116,24 +112,20 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Nút Bắt đầu trận đấu (chỉ Host)
   document.getElementById("btn-start-match").addEventListener("click", async () => {
     if (!state.isHost || !state.roomCode) return;
     await advanceArenaQuestion(state.roomCode, 0, false);
   });
 
-  // Reaction trong sảnh chờ
   document.querySelectorAll(".reaction-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (state.roomCode) sendRoomReaction(state.roomCode, btn.dataset.emoji);
     });
   });
 
-  // Quyền trợ giúp
   document.getElementById("life-fifty").addEventListener("click", useFiftyFifty);
   document.getElementById("life-skip").addEventListener("click", useSkipQuestion);
 
-  // Chơi lại
   document.getElementById("btn-back-home").addEventListener("click", () => {
     if (state.unsubscribe) state.unsubscribe();
     clearInterval(state.timerId);
@@ -173,7 +165,7 @@ function enterLobby(roomCode) {
   showScreen("lobby");
 
   let renderedQ = -1;
-  state.unsubscribe = subscribeRoom(roomCode, (roomData, uid) => {
+  state.unsubscribe = subscribeRoom(roomCode, (roomData) => {
     state.latestPlayers = roomData.players || {};
     state.questions = Array.isArray(roomData.questions)
       ? roomData.questions
@@ -261,10 +253,10 @@ function startQuestionTimer() {
     if (elapsed >= totalMs) {
       clearInterval(state.timerId);
       if (!state.answered) {
-        handleSelectOption(-1); // Hết giờ
+        handleSelectOption(-1);
       }
       if (state.mode === "solo" || state.isHost) {
-        setTimeout(() => goNextStep(), 2200);
+        setTimeout(() => goNextStep(), 2400);
       }
     }
   }, 100);
@@ -275,40 +267,44 @@ async function handleSelectOption(choiceIdx) {
   state.answered = true;
 
   const q = state.questions[state.currentQ];
-  const elapsedMs = Date.now() - state.questionStartLocal;
-  const isCorrect = choiceIdx === q.answer_index;
-
   const buttons = document.querySelectorAll(".option-btn");
+  buttons.forEach((btn) => (btn.disabled = true));
+
+  let isCorrect = false;
+  let correctIndex = q.answer_index;
+
+  if (state.mode === "solo") {
+    const elapsedMs = Date.now() - state.questionStartLocal;
+    isCorrect = choiceIdx === correctIndex;
+    if (isCorrect) {
+      state.streak += 1;
+      const speedBonus = Math.max(10, Math.round((state.durationSec * 1000 - elapsedMs) / 100));
+      state.score += 100 + speedBonus + state.streak * 15;
+    } else {
+      state.streak = 0;
+    }
+  } else if (state.roomCode) {
+    try {
+      const graded = await requestWorkerGrade(state.roomCode, state.currentQ, "answer", choiceIdx);
+      isCorrect = graded.isCorrect;
+      correctIndex = graded.correctIndex;
+      state.score = graded.score;
+      state.streak = graded.streak;
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
   buttons.forEach((btn, idx) => {
-    btn.disabled = true;
-    if (idx === q.answer_index) btn.classList.add("correct");
+    if (idx === correctIndex) btn.classList.add("correct");
     if (idx === choiceIdx && !isCorrect) btn.classList.add("wrong");
   });
-
-  if (isCorrect) {
-    state.streak += 1;
-    const speedBonus = Math.max(10, Math.round((state.durationSec * 1000 - elapsedMs) / 100));
-    state.score += 100 + speedBonus + state.streak * 15;
-  } else {
-    state.streak = 0;
-  }
 
   document.getElementById("arena-score").textContent = `Điểm: ${state.score} 🔥x${state.streak}`;
 
   const funBox = document.getElementById("fun-fact-box");
   funBox.textContent = `💡 ${q.fun_fact}`;
   funBox.classList.remove("hidden");
-
-  if (state.mode === "multi" && state.roomCode) {
-    await recordArenaAnswer(
-      state.roomCode,
-      state.currentQ,
-      choiceIdx,
-      elapsedMs,
-      state.score,
-      state.streak
-    );
-  }
 }
 
 async function goNextStep() {
@@ -326,7 +322,7 @@ async function goNextStep() {
   }
 }
 
-function useFiftyFifty() {
+async function useFiftyFifty() {
   if (!state.lifelines.fifty || state.answered) return;
   const q = state.questions[state.currentQ];
   if (q.options.length <= 2) return;
@@ -334,11 +330,17 @@ function useFiftyFifty() {
   state.lifelines.fifty = false;
   document.getElementById("life-fifty").disabled = true;
 
-  const wrongIndices = q.options
-    .map((_, i) => i)
-    .filter((i) => i !== q.answer_index)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 2);
+  let wrongIndices = [];
+  if (state.mode === "solo") {
+    wrongIndices = q.options
+      .map((_, i) => i)
+      .filter((i) => i !== q.answer_index)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 2);
+  } else if (state.roomCode) {
+    const res = await requestWorkerGrade(state.roomCode, state.currentQ, "fifty");
+    wrongIndices = res.eliminated || [];
+  }
 
   document.querySelectorAll(".option-btn").forEach((btn, idx) => {
     if (wrongIndices.includes(idx)) {
@@ -348,12 +350,22 @@ function useFiftyFifty() {
   });
 }
 
-function useSkipQuestion() {
+async function useSkipQuestion() {
   if (!state.lifelines.skip || state.answered) return;
   state.lifelines.skip = false;
   document.getElementById("life-skip").disabled = true;
   state.answered = true;
-  state.score += 80;
+
+  document.querySelectorAll(".option-btn").forEach((btn) => (btn.disabled = true));
+
+  if (state.mode === "solo") {
+    state.score += 80;
+  } else if (state.roomCode) {
+    const graded = await requestWorkerGrade(state.roomCode, state.currentQ, "skip");
+    state.score = graded.score;
+    state.streak = graded.streak;
+  }
+
   document.getElementById("arena-score").textContent = `Điểm: ${state.score} 🔥x${state.streak}`;
   const funBox = document.getElementById("fun-fact-box");
   funBox.textContent = "🏖️ Đã dùng phép năm bỏ qua câu này (+80đ bảo toàn chuỗi)!";
