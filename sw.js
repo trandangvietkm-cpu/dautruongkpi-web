@@ -1,4 +1,4 @@
-const CACHE_NAME = "dautruongkpi-v4";
+const CACHE_NAME = "dautruongkpi-v6";
 const ASSETS = [
   "./",
   "./index.html",

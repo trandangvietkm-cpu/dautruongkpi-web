@@ -1,35 +1,90 @@
+/* Tối ưu thao tác chạm nhanh & thông báo chuyển câu sớm */
+button,
+.option-btn,
+.lifeline-btn,
+.reaction-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fast-next-banner {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #38bdf8;
+}
+
+/* Tối ưu khung nhìn trên trình duyệt nhúng Zalo / Messenger & màn hình nhỏ */
 @media (max-width: 640px) {
+  body {
+    min-height: 100dvh;
+    padding-bottom: calc(36px + env(safe-area-inset-bottom));
+  }
+
+  .topbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .brand {
+    font-size: 0.96rem;
+    gap: 6px;
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn-boss {
+    padding: 7px 9px;
+    font-size: 0.78rem;
+  }
+
+  .btn-install {
+    padding: 7px 8px;
+    font-size: 0.76rem;
+  }
+
   .container {
-    margin: 12px auto;
-    padding: 0 12px;
+    padding: 14px 12px calc(40px + env(safe-area-inset-bottom));
   }
 
   .card {
     padding: 18px 14px;
+    border-radius: 14px;
   }
 
-  .hero-title {
-    font-size: 1.4rem;
+  /* Giữ cỡ chữ tối thiểu 16px để Safari & Zalo iOS không tự phóng to khi gõ */
+  input,
+  select {
+    font-size: 16px;
   }
 
   .mode-grid {
     grid-template-columns: 1fr;
   }
 
-  .player-list {
-    grid-template-columns: 1fr;
-  }
-
-  .q-text {
-    font-size: 1.1rem;
-  }
-
-  .lifelines {
+  .pin-join-box {
     flex-direction: column;
   }
 
-  .pin-code {
-    font-size: 2rem;
-    letter-spacing: 5px;
+  .lifelines {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .lifeline-btn {
+    width: 100%;
+    padding: 11px 12px;
+    font-size: 0.88rem;
+  }
+
+  .option-btn {
+    padding: 13px 14px;
+    font-size: 0.95rem;
   }
 }

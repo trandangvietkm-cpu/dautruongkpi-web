@@ -37,6 +37,8 @@ let state = {
   streak: 0,
   answered: false,
   timerId: null,
+  nextStepTimeoutId: null,
+  advanceLockedQ: -1,
   questionStartLocal: 0,
   durationSec: 12,
   penaltyMs: 0,
@@ -51,6 +53,7 @@ let state = {
 function showScreen(name) {
   Object.values(screens).forEach((el) => el.classList.add("hidden"));
   screens[name].classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 function getPlayerName() {
@@ -67,6 +70,68 @@ function getSelectedQuizConfig() {
   const category = document.getElementById("select-category")?.value || "all";
   const count = Number(document.getElementById("select-count")?.value || 8);
   return { category, count };
+}
+
+// Hàm sao chép tương thích tốt cả trình duyệt nhúng của Zalo / Messenger / iOS
+async function copyTextSafe(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {}
+  }
+
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const copied = document.execCommand("copy");
+    document.body.removeChild(ta);
+    if (copied) return true;
+  } catch {}
+
+  window.prompt("Trình duyệt đang chặn tự chép — bạn nhấn giữ để sao chép:", text);
+  return false;
+}
+
+function setFastNextNotice(message) {
+  let note = document.getElementById("fast-next-banner");
+  if (!note) {
+    note = document.createElement("div");
+    note.id = "fast-next-banner";
+    note.className = "fast-next-banner hidden";
+    const funBox = document.getElementById("fun-fact-box");
+    if (funBox && funBox.parentNode) {
+      funBox.parentNode.insertBefore(note, funBox.nextSibling);
+    }
+  }
+  if (!message) {
+    note.classList.add("hidden");
+    note.textContent = "";
+  } else {
+    note.textContent = message;
+    note.classList.remove("hidden");
+  }
+}
+
+function scheduleNextStep(expectedQ, delayMs = 2200) {
+  if (state.advanceLockedQ === expectedQ) return;
+  state.advanceLockedQ = expectedQ;
+  clearInterval(state.timerId);
+  clearTimeout(state.nextStepTimeoutId);
+
+  state.nextStepTimeoutId = setTimeout(() => {
+    if (state.currentQ === expectedQ) {
+      goNextStep();
+    }
+  }, delayMs);
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -187,6 +252,7 @@ window.addEventListener("DOMContentLoaded", () => {
     playClick();
     if (state.unsubscribe) state.unsubscribe();
     clearInterval(state.timerId);
+    clearTimeout(state.nextStepTimeoutId);
     window.history.replaceState({}, "", window.location.pathname);
     showScreen("home");
   });
@@ -195,6 +261,7 @@ window.addEventListener("DOMContentLoaded", () => {
 function resetMatchState(mode, name) {
   if (state.unsubscribe) state.unsubscribe();
   clearInterval(state.timerId);
+  clearTimeout(state.nextStepTimeoutId);
   state = {
     mode,
     playerName: name,
@@ -207,6 +274,8 @@ function resetMatchState(mode, name) {
     streak: 0,
     answered: false,
     timerId: null,
+    nextStepTimeoutId: null,
+    advanceLockedQ: -1,
     questionStartLocal: 0,
     durationSec: 12,
     penaltyMs: 0,
@@ -251,6 +320,7 @@ function enterLobby(roomCode) {
         renderQuestion(qIdx);
       }
 
+      // Kiểm tra đòn Gửi Deadline
       const qDeadlines = roomData.deadlines?.[qIdx];
       if (qDeadlines && renderedQ === qIdx) {
         Object.entries(qDeadlines).forEach(([attackerUid, info]) => {
@@ -262,8 +332,25 @@ function enterLobby(roomCode) {
           }
         });
       }
+
+      // Tự động chuyển câu sớm khi 100% người chơi đang online đã chốt đáp án
+      const qAnswers = roomData.answers?.[qIdx] || {};
+      const playerEntries = Object.entries(state.latestPlayers);
+      const onlineUids = playerEntries
+        .filter(([, p]) => p.online !== false)
+        .map(([id]) => id);
+      const targetUids = onlineUids.length > 0 ? onlineUids : playerEntries.map(([id]) => id);
+
+      if (targetUids.length > 0 && targetUids.every((id) => qAnswers[id] !== undefined)) {
+        clearInterval(state.timerId);
+        setFastNextNotice("⚡ Cả phòng đã trả lời xong! Chuyển câu tiếp theo sau 2 giây...");
+        if (state.isHost) {
+          scheduleNextStep(qIdx, 2200);
+        }
+      }
     } else if (status === "finished") {
       clearInterval(state.timerId);
+      clearTimeout(state.nextStepTimeoutId);
       renderResults();
     }
   });
@@ -275,14 +362,12 @@ async function copyRoomInviteLink() {
   const msg = `⚔️ Vào làm ván Đấu Trường KPI giờ nghỉ trưa nhé!\n🔑 Mã phòng: ${state.roomCode}\n👉 Bấm vào chơi ngay: ${inviteUrl}`;
   const btn = document.getElementById("btn-copy-invite");
 
-  try {
-    await navigator.clipboard.writeText(msg);
+  const ok = await copyTextSafe(msg);
+  if (ok) {
     btn.textContent = "✅ Đã chép link mời! Dán vào Zalo/Teams ngay";
     setTimeout(() => {
       btn.textContent = "🔗 Chép link mời vào phòng (1 chạm)";
     }, 2500);
-  } catch {
-    alert(msg);
   }
 }
 
@@ -313,7 +398,9 @@ function renderLobbyPlayers(playersObj, hostId) {
 
 function renderQuestion(qIdx) {
   clearInterval(state.timerId);
+  clearTimeout(state.nextStepTimeoutId);
   state.currentQ = qIdx;
+  state.advanceLockedQ = -1;
   state.answered = false;
   state.penaltyMs = 0;
   state.lastTickSec = -1;
@@ -328,6 +415,7 @@ function renderQuestion(qIdx) {
   const toast = document.getElementById("deadline-toast");
   toast.classList.add("hidden");
   toast.textContent = "";
+  setFastNextNotice("");
   document.getElementById("screen-arena").classList.remove("shake-hit");
 
   document.getElementById("arena-progress").textContent = `Câu ${qIdx + 1}/${state.questions.length}`;
@@ -368,7 +456,6 @@ function startQuestionTimer() {
     const pct = Math.max(0, 100 - (personalElapsed / totalMs) * 100);
     bar.style.width = `${pct}%`;
 
-    // Tiếng tích tắc nhẹ trong 3 giây cuối
     const remainingMs = Math.max(0, totalMs - personalElapsed);
     const remainingSec = Math.ceil(remainingMs / 1000);
     if (!state.answered && remainingSec > 0 && remainingSec <= 3 && remainingSec !== state.lastTickSec) {
@@ -383,7 +470,7 @@ function startQuestionTimer() {
     if (rawElapsed >= totalMs) {
       clearInterval(state.timerId);
       if (state.mode === "solo" || state.isHost) {
-        setTimeout(() => goNextStep(), 2400);
+        scheduleNextStep(state.currentQ, 2400);
       }
     }
   }, 100);
@@ -438,6 +525,12 @@ async function handleSelectOption(choiceIdx) {
   const funBox = document.getElementById("fun-fact-box");
   funBox.textContent = `💡 ${q.fun_fact}`;
   funBox.classList.remove("hidden");
+
+  // Chế độ Solo tự chuyển câu sớm ngay sau 2,2 giây đọc fun_fact
+  if (state.mode === "solo") {
+    setFastNextNotice("⚡ Đang chuẩn bị câu tiếp theo...");
+    scheduleNextStep(state.currentQ, 2200);
+  }
 }
 
 async function goNextStep() {
@@ -505,6 +598,11 @@ async function useSkipQuestion() {
   const funBox = document.getElementById("fun-fact-box");
   funBox.textContent = "🏖️ Đã dùng phép năm bỏ qua câu này (+80đ bảo toàn chuỗi)!";
   funBox.classList.remove("hidden");
+
+  if (state.mode === "solo") {
+    setFastNextNotice("⚡ Đang chuẩn bị câu tiếp theo...");
+    scheduleNextStep(state.currentQ, 2000);
+  }
 }
 
 async function useSendDeadline() {
@@ -544,6 +642,8 @@ function launchConfetti() {
 }
 
 function renderResults() {
+  clearInterval(state.timerId);
+  clearTimeout(state.nextStepTimeoutId);
   showScreen("result");
   launchConfetti();
   playVictory();
@@ -593,16 +693,15 @@ async function copyLeaderboardShare() {
   ].join("\n");
 
   const btn = document.getElementById("btn-copy-result");
-  try {
-    await navigator.clipboard.writeText(shareText);
+  const ok = await copyTextSafe(shareText);
+  if (ok) {
     btn.textContent = "✅ Đã sao chép! Dán vào Zalo/Teams ngay";
     setTimeout(() => {
       btn.textContent = "📋 Chép bảng điểm gửi Zalo / Teams";
     }, 2500);
-  } catch {
-    alert(shareText);
   }
 }
+
 function initInstallPrompt() {
   const btnInstall = document.getElementById("btn-install");
   if (!btnInstall) return;
