@@ -71,7 +71,7 @@
       </p>
     </section>
 
-    <!-- MÀN HÌNH 3: ĐẤU TRƯỜNG CÂU HỎI -->
+   <!-- MÀN HÌNH 3: ĐẤU TRƯỜNG CÂU HỎI -->
     <section id="screen-arena" class="card hidden">
       <div class="arena-header">
         <span id="arena-progress">Câu 1/8</span>
@@ -80,6 +80,8 @@
       <div class="timer-bar-wrap">
         <div id="timer-bar" class="timer-bar"></div>
       </div>
+
+      <div id="deadline-toast" class="deadline-toast hidden"></div>
 
       <div class="q-meta">
         <span id="q-category" class="tag">Văn hóa công sở</span>
@@ -93,17 +95,20 @@
       <div class="lifelines">
         <button id="life-fifty" class="lifeline-btn">✂️ Hỏi ý kiến HR (50/50)</button>
         <button id="life-skip" class="lifeline-btn">🏖️ Xin nghỉ phép (Bỏ qua)</button>
+        <button id="life-deadline" class="lifeline-btn lifeline-attack">📩 Gửi Deadline (-3s)</button>
       </div>
     </section>
 
     <!-- MÀN HÌNH 4: BẢNG XẾP HẠNG VINH DANH -->
     <section id="screen-result" class="card hidden">
       <h2 class="hero-title">🏆 Bảng Vàng KPI Trận Đấu</h2>
-      <p class="hero-sub">Chụp màn hình gửi ngay vào nhóm chat để nhận trà sữa từ người thua cuộc!</p>
+      <p class="hero-sub">Chụp màn hình hoặc chép bảng điểm gửi nhóm chat để nhận trà sữa từ người về bét!</p>
       <div id="result-leaderboard" style="margin-bottom: 20px;"></div>
+      <button id="btn-copy-result" class="btn btn-accent" style="width: 100%; margin-bottom: 10px;">
+        📋 Chép bảng điểm gửi Zalo / Teams
+      </button>
       <button id="btn-back-home" class="btn btn-primary" style="width: 100%;">🔄 Về sảnh chính</button>
     </section>
-  </main>
 
   <!-- MÀN HÌNH NGỤY TRANG EXCEL (BOSS KEY) -->
   <div id="excel-camouflage" class="hidden">

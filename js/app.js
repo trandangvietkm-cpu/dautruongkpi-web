@@ -30,9 +30,12 @@ let state = {
   timerId: null,
   questionStartLocal: 0,
   durationSec: 12,
+  penaltyMs: 0,
+  appliedDeadlines: new Set(),
   unsubscribe: null,
-  lifelines: { fifty: true, skip: true },
-  latestPlayers: {}
+  lifelines: { fifty: true, skip: true, deadline: true },
+  latestPlayers: {},
+  lastRanking: []
 };
 
 function showScreen(name) {
@@ -125,6 +128,8 @@ window.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("life-fifty").addEventListener("click", useFiftyFifty);
   document.getElementById("life-skip").addEventListener("click", useSkipQuestion);
+  document.getElementById("life-deadline").addEventListener("click", useSendDeadline);
+  document.getElementById("btn-copy-result").addEventListener("click", copyLeaderboardShare);
 
   document.getElementById("btn-back-home").addEventListener("click", () => {
     if (state.unsubscribe) state.unsubscribe();
@@ -150,12 +155,18 @@ function resetMatchState(mode, name) {
     timerId: null,
     questionStartLocal: 0,
     durationSec: 12,
+    penaltyMs: 0,
+    appliedDeadlines: new Set(),
     unsubscribe: null,
-    lifelines: { fifty: true, skip: true },
-    latestPlayers: {}
+    lifelines: { fifty: true, skip: true, deadline: mode === "multi" },
+    latestPlayers: {},
+    lastRanking: []
   };
   document.getElementById("life-fifty").disabled = false;
   document.getElementById("life-skip").disabled = false;
+  const deadlineBtn = document.getElementById("life-deadline");
+  deadlineBtn.disabled = mode !== "multi";
+  deadlineBtn.title = mode === "multi" ? "Trừ 3 giây của tất cả đối thủ trong câu này" : "Chỉ dùng trong phòng đấu nhiều người";
 }
 
 function enterLobby(roomCode) {
@@ -181,11 +192,34 @@ function enterLobby(roomCode) {
         showScreen("arena");
         renderQuestion(qIdx);
       }
+
+      // Kiểm tra đòn tấn công Gửi Deadline từ đối thủ trong câu hiện tại
+      const qDeadlines = roomData.deadlines?.[qIdx];
+      if (qDeadlines && renderedQ === qIdx) {
+        Object.entries(qDeadlines).forEach(([attackerUid, info]) => {
+          if (attackerUid !== state.uid && !state.appliedDeadlines.has(attackerUid)) {
+            state.appliedDeadlines.add(attackerUid);
+            state.penaltyMs += 3000;
+            showDeadlineAlert(`🚨 ${info.senderName} vừa gửi Deadline gấp! Bạn bị trừ 3 giây!`);
+          }
+        });
+      }
     } else if (status === "finished") {
       clearInterval(state.timerId);
       renderResults();
     }
   });
+}
+
+function showDeadlineAlert(message) {
+  const toast = document.getElementById("deadline-toast");
+  toast.textContent = message;
+  toast.classList.remove("hidden");
+
+  const arenaCard = document.getElementById("screen-arena");
+  arenaCard.classList.remove("shake-hit");
+  void arenaCard.offsetWidth;
+  arenaCard.classList.add("shake-hit");
 }
 
 function renderLobbyPlayers(playersObj, hostId) {
@@ -206,12 +240,19 @@ function renderQuestion(qIdx) {
   clearInterval(state.timerId);
   state.currentQ = qIdx;
   state.answered = false;
+  state.penaltyMs = 0;
+  state.appliedDeadlines = new Set();
 
   const q = state.questions[qIdx];
   if (!q) return;
 
   state.durationSec = q.type === "true_false" ? 6 : 12;
   state.questionStartLocal = Date.now();
+
+  const toast = document.getElementById("deadline-toast");
+  toast.classList.add("hidden");
+  toast.textContent = "";
+  document.getElementById("screen-arena").classList.remove("shake-hit");
 
   document.getElementById("arena-progress").textContent = `Câu ${qIdx + 1}/${state.questions.length}`;
   document.getElementById("arena-score").textContent = `Điểm: ${state.score} 🔥x${state.streak}`;
@@ -246,15 +287,19 @@ function startQuestionTimer() {
   const totalMs = state.durationSec * 1000;
 
   state.timerId = setInterval(() => {
-    const elapsed = Date.now() - state.questionStartLocal;
-    const pct = Math.max(0, 100 - (elapsed / totalMs) * 100);
+    const rawElapsed = Date.now() - state.questionStartLocal;
+    const personalElapsed = rawElapsed + state.penaltyMs;
+    const pct = Math.max(0, 100 - (personalElapsed / totalMs) * 100);
     bar.style.width = `${pct}%`;
 
-    if (elapsed >= totalMs) {
+    // Hết giờ cá nhân (kể cả khi bị trừ 3 giây bởi Deadline)
+    if (personalElapsed >= totalMs && !state.answered) {
+      handleSelectOption(-1);
+    }
+
+    // Hết giờ chung của câu hỏi mới chuyển câu tiếp theo
+    if (rawElapsed >= totalMs) {
       clearInterval(state.timerId);
-      if (!state.answered) {
-        handleSelectOption(-1);
-      }
       if (state.mode === "solo" || state.isHost) {
         setTimeout(() => goNextStep(), 2400);
       }
@@ -372,8 +417,44 @@ async function useSkipQuestion() {
   funBox.classList.remove("hidden");
 }
 
+async function useSendDeadline() {
+  if (!state.lifelines.deadline || state.mode !== "multi" || !state.roomCode) return;
+  state.lifelines.deadline = false;
+  document.getElementById("life-deadline").disabled = true;
+
+  try {
+    await requestWorkerGrade(state.roomCode, state.currentQ, "deadline");
+    const toast = document.getElementById("deadline-toast");
+    toast.textContent = "📩 Đã gửi Deadline gấp! Toàn bộ đối thủ vừa bị trừ 3 giây!";
+    toast.classList.remove("hidden");
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function getOfficeTitle(rankIdx, totalPlayers, score) {
+  if (rankIdx === 0) return "👑 Chiến Thần KPI";
+  if (totalPlayers >= 2 && rankIdx === totalPlayers - 1) return "🧋 Nhà Tài Trợ Trà Sữa";
+  if (score >= 600) return "🔥 Trùm Chạy Deadline";
+  return "💼 Dân Văn Phòng Thanh Lịch";
+}
+
+function launchConfetti() {
+  const colors = ["#f59e0b", "#3b82f6", "#10b981", "#ef4444", "#a855f7"];
+  for (let i = 0; i < 36; i++) {
+    const piece = document.createElement("div");
+    piece.className = "confetti-piece";
+    piece.style.left = `${Math.random() * 100}vw`;
+    piece.style.background = colors[i % colors.length];
+    piece.style.animationDelay = `${Math.random() * 0.8}s`;
+    document.body.appendChild(piece);
+    setTimeout(() => piece.remove(), 3500);
+  }
+}
+
 function renderResults() {
   showScreen("result");
+  launchConfetti();
   const board = document.getElementById("result-leaderboard");
 
   let ranking = [];
@@ -388,14 +469,45 @@ function renderResults() {
   }
 
   ranking.sort((a, b) => b.score - a.score);
+  state.lastRanking = ranking;
 
   board.innerHTML = ranking
     .map((p, idx) => {
       const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`;
+      const title = getOfficeTitle(idx, ranking.length, p.score);
       return `<div class="leaderboard-row ${idx === 0 ? "top-1" : ""}">
-        <span><strong>${medal}</strong> ${p.name}</span>
+        <div class="player-rank-info">
+          <span><strong>${medal}</strong> ${p.name}</span>
+          <span class="player-title">${title}</span>
+        </div>
         <strong>${p.score} điểm</strong>
       </div>`;
     })
     .join("");
+}
+
+async function copyLeaderboardShare() {
+  if (!state.lastRanking.length) return;
+  const lines = state.lastRanking.map((p, idx) => {
+    const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`;
+    const title = getOfficeTitle(idx, state.lastRanking.length, p.score);
+    return `${medal} ${p.name}: ${p.score} điểm (${title})`;
+  });
+
+  const shareText = [
+    "🏆 BẢNG VÀNG ĐẤU TRƯỜNG KPI",
+    ...lines,
+    "👉 Ai đủ bản lĩnh phục thù thì vào làm ván mới tại: https://dautruongkpi.com"
+  ].join("\n");
+
+  const btn = document.getElementById("btn-copy-result");
+  try {
+    await navigator.clipboard.writeText(shareText);
+    btn.textContent = "✅ Đã sao chép! Dán vào Zalo/Teams ngay";
+    setTimeout(() => {
+      btn.textContent = "📋 Chép bảng điểm gửi Zalo / Teams";
+    }, 2500);
+  } catch {
+    alert(shareText);
+  }
 }

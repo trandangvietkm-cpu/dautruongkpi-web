@@ -464,3 +464,68 @@ input[type="text"]:focus {
   padding: 3px 10px;
   border-bottom: 2px solid #107c41;
 }
+/* Thẻ kỹ năng Gửi Deadline & Cảnh báo */
+.lifeline-attack {
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
+}
+
+.lifeline-attack:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.2);
+}
+
+.deadline-toast {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid var(--danger);
+  color: #fecaca;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+@keyframes arena-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.shake-hit {
+  animation: arena-shake 0.35s ease;
+  border-color: var(--danger) !important;
+}
+
+/* Danh hiệu công sở trên Bảng Vàng */
+.player-rank-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.player-title {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+/* Pháo giấy ăn mừng */
+.confetti-piece {
+  position: fixed;
+  top: -12px;
+  width: 9px;
+  height: 14px;
+  z-index: 100;
+  pointer-events: none;
+  border-radius: 2px;
+  animation: confetti-fall 2.6s linear forwards;
+}
+
+@keyframes confetti-fall {
+  to {
+    transform: translateY(105vh) rotate(540deg);
+    opacity: 0;
+  }
+}

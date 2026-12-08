@@ -88,17 +88,19 @@ export default {
         }
 
         const token = await getFirebaseAdminToken(env);
-        const [secretAnswer, meta, question, player] = await Promise.all([
+        const [secretAnswer, meta, question, player, deadlines] = await Promise.all([
           rtdbRequest(`room_secrets/${roomCode}/answers/${qIndex}`, token),
           rtdbRequest(`rooms/${roomCode}/meta`, token),
           rtdbRequest(`rooms/${roomCode}/questions/${qIndex}`, token),
-          rtdbRequest(`rooms/${roomCode}/players/${uid}`, token)
+          rtdbRequest(`rooms/${roomCode}/players/${uid}`, token),
+          rtdbRequest(`rooms/${roomCode}/deadlines/${qIndex}`, token)
         ]);
 
         if (secretAnswer === null || !meta || !player) {
           return Response.json({ error: "Không tìm thấy dữ liệu phòng đấu" }, { status: 404 });
         }
 
+        // Quyền trợ giúp 50/50
         if (action === "fifty") {
           const totalOpts = question?.options?.length || 4;
           const wrongIndices = [];
@@ -109,6 +111,16 @@ export default {
           return Response.json({ eliminated: wrongIndices.slice(0, 2) });
         }
 
+        // Thẻ kỹ năng Gửi Deadline (-3s đối thủ)
+        if (action === "deadline") {
+          await rtdbRequest(`rooms/${roomCode}/deadlines/${qIndex}/${uid}`, token, "PUT", {
+            senderName: player.name || "Đồng nghiệp",
+            sentAt: Date.now()
+          });
+          return Response.json({ ok: true });
+        }
+
+        // Chống gửi trùng đáp án
         const existingAns = await rtdbRequest(`rooms/${roomCode}/answers/${qIndex}/${uid}`, token);
         if (existingAns !== null) {
           return Response.json({
@@ -119,7 +131,12 @@ export default {
           });
         }
 
-        const durationSec = question?.type === "true_false" ? 6 : 12;
+        const baseDurationSec = question?.type === "true_false" ? 6 : 12;
+        const attackerCount = deadlines
+          ? Object.keys(deadlines).filter((attackerId) => attackerId !== uid).length
+          : 0;
+        const effectiveDurationMs = Math.max(3000, (baseDurationSec - attackerCount * 3) * 1000);
+
         const qStartTime = meta.qStartTime || Date.now();
         const elapsedMs = Math.max(0, Date.now() - qStartTime);
 
@@ -131,10 +148,10 @@ export default {
           newScore += 80;
           isCorrect = true;
         } else {
-          isCorrect = Number(choice) === Number(secretAnswer);
+          isCorrect = Number(choice) === Number(secretAnswer) && elapsedMs <= effectiveDurationMs + 1200;
           if (isCorrect) {
             newStreak += 1;
-            const speedBonus = Math.max(10, Math.round((durationSec * 1000 - elapsedMs) / 100));
+            const speedBonus = Math.max(10, Math.round((effectiveDurationMs - elapsedMs) / 100));
             newScore += 100 + speedBonus + newStreak * 15;
           } else {
             newStreak = 0;
