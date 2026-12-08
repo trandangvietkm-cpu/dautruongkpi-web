@@ -57,14 +57,13 @@ export async function createArenaRoom(hostName, questions, maxPlayers = 20) {
   const uid = await initPlayerSession();
   const roomCode = Math.floor(100000 + Math.random() * 900000).toString();
 
-  // Lưu đáp án bí mật vào nhánh room_secrets (chuẩn bị cho Cloudflare Worker Tuần 3)
   const secretAnswers = {};
   questions.forEach((q, idx) => {
     secretAnswers[idx] = q.answer_index;
   });
 
-  await set(ref(db, `rooms/${roomCode}`), {
-    meta: {
+  const updates = {
+    [`rooms/${roomCode}/meta`]: {
       hostId: uid,
       status: "waiting",
       currentQ: 0,
@@ -73,19 +72,20 @@ export async function createArenaRoom(hostName, questions, maxPlayers = 20) {
       totalQuestions: questions.length,
       createdAt: serverTimestamp()
     },
-    questions,
-    players: {
-      [uid]: {
-        name: hostName,
-        score: 0,
-        streak: 0,
-        online: true,
-        reaction: ""
-      }
+    [`rooms/${roomCode}/questions`]: questions,
+    [`rooms/${roomCode}/players/${uid}`]: {
+      name: hostName,
+      score: 0,
+      streak: 0,
+      online: true,
+      reaction: ""
+    },
+    [`room_secrets/${roomCode}`]: {
+      answers: secretAnswers
     }
-  });
+  };
 
-  await set(ref(db, `room_secrets/${roomCode}`), { answers: secretAnswers });
+  await update(ref(db), updates);
   setupPresence(roomCode, uid);
   return { roomCode, uid };
 }
