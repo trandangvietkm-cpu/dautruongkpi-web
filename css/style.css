@@ -589,3 +589,20 @@ select:focus {
   opacity: 0.55;
   border-color: var(--danger);
 }
+/* Nút cài đặt PWA */
+.btn-install {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  border: 1px solid var(--primary);
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.btn-install:hover {
+  background: var(--primary);
+  color: #ffffff;
+}

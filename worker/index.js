@@ -1,4 +1,5 @@
 const DB_URL = "https://dsffre-6bb71-default-rtdb.asia-southeast1.firebasedatabase.app";
+const ROOM_TTL_MS = 24 * 60 * 60 * 1000; // Tự động xóa phòng sau 24 giờ
 
 let cachedToken = null;
 let tokenExpiry = 0;
@@ -67,13 +68,50 @@ async function getFirebaseAdminToken(env) {
   return cachedToken;
 }
 
-async function rtdbRequest(path, token, method = "GET", body = null) {
-  const res = await fetch(`${DB_URL}/${path}.json?access_token=${token}`, {
+async function rtdbRequest(path, token, method = "GET", body = null, extraQuery = "") {
+  const cleanPath = path ? `/${path}.json` : `/.json`;
+  const query = extraQuery ? `${extraQuery}&access_token=${token}` : `access_token=${token}`;
+  const res = await fetch(`${DB_URL}${cleanPath}?${query}`, {
     method,
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined
   });
   return res.json();
+}
+
+async function cleanupExpiredRooms(env) {
+  const token = await getFirebaseAdminToken(env);
+  const [roomsShallow, secretsShallow] = await Promise.all([
+    rtdbRequest("rooms", token, "GET", null, "shallow=true"),
+    rtdbRequest("room_secrets", token, "GET", null, "shallow=true")
+  ]);
+
+  const now = Date.now();
+  const deletes = {};
+  const roomCodes = roomsShallow ? Object.keys(roomsShallow) : [];
+
+  await Promise.all(
+    roomCodes.map(async (code) => {
+      const createdAt = await rtdbRequest(`rooms/${code}/meta/createdAt`, token);
+      if (!createdAt || now - Number(createdAt) > ROOM_TTL_MS) {
+        deletes[`rooms/${code}`] = null;
+        deletes[`room_secrets/${code}`] = null;
+      }
+    })
+  );
+
+  // Dọn thêm các bản ghi đáp án mồ côi nếu phòng đã bị xóa
+  if (secretsShallow) {
+    Object.keys(secretsShallow).forEach((code) => {
+      if (!roomsShallow || !roomsShallow[code]) {
+        deletes[`room_secrets/${code}`] = null;
+      }
+    });
+  }
+
+  if (Object.keys(deletes).length > 0) {
+    await rtdbRequest("", token, "PATCH", deletes);
+  }
 }
 
 export default {
@@ -100,7 +138,6 @@ export default {
           return Response.json({ error: "Không tìm thấy dữ liệu phòng đấu" }, { status: 404 });
         }
 
-        // Quyền trợ giúp 50/50
         if (action === "fifty") {
           const totalOpts = question?.options?.length || 4;
           const wrongIndices = [];
@@ -111,7 +148,6 @@ export default {
           return Response.json({ eliminated: wrongIndices.slice(0, 2) });
         }
 
-        // Thẻ kỹ năng Gửi Deadline (-3s đối thủ)
         if (action === "deadline") {
           await rtdbRequest(`rooms/${roomCode}/deadlines/${qIndex}/${uid}`, token, "PUT", {
             senderName: player.name || "Đồng nghiệp",
@@ -120,7 +156,6 @@ export default {
           return Response.json({ ok: true });
         }
 
-        // Chống gửi trùng đáp án
         const existingAns = await rtdbRequest(`rooms/${roomCode}/answers/${qIndex}/${uid}`, token);
         if (existingAns !== null) {
           return Response.json({
@@ -182,5 +217,9 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cleanupExpiredRooms(env));
   }
 };

@@ -72,6 +72,7 @@ function getSelectedQuizConfig() {
 window.addEventListener("DOMContentLoaded", () => {
   initBossKey();
   initSoundToggle();
+  initInstallPrompt();
 
   const catSelect = document.getElementById("select-category");
   if (catSelect) {
@@ -601,4 +602,30 @@ async function copyLeaderboardShare() {
   } catch {
     alert(shareText);
   }
+}
+function initInstallPrompt() {
+  const btnInstall = document.getElementById("btn-install");
+  if (!btnInstall) return;
+  let deferredPrompt = null;
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    btnInstall.classList.remove("hidden");
+  });
+
+  btnInstall.addEventListener("click", async () => {
+    if (!deferredPrompt) return;
+    playClick();
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === "accepted") {
+      btnInstall.classList.add("hidden");
+    }
+    deferredPrompt = null;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    btnInstall.classList.add("hidden");
+  });
 }

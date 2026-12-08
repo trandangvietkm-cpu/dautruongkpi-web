@@ -1,8 +1,10 @@
-const CACHE_NAME = "dautruongkpi-v3";
+const CACHE_NAME = "dautruongkpi-v4";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./assets/icon.svg",
+  "./assets/icon-512.png",
   "./css/style.css",
   "./css/mobile.css",
   "./js/app.js",
