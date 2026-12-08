@@ -24,7 +24,8 @@
   </header>
 
   <main class="container">
-    <!-- MÀN HÌNH 1: SẢNH CHÍNH -->
+  
+<!-- MÀN HÌNH 1: SẢNH CHÍNH -->
     <section id="screen-home" class="card">
       <h1 class="hero-title">Đấu Trường Sinh Tồn Công Sở</h1>
       <p class="hero-sub">Giải trí 3 phút giờ nghỉ trưa • Bấm link là chiến • Sếp tới bấm Esc</p>
@@ -32,6 +33,21 @@
       <div class="input-group">
         <label for="input-name">Tên hiển thị của bạn</label>
         <input type="text" id="input-name" placeholder="Ví dụ: Lan Kế Toán, Minh Dev..." maxlength="24" />
+      </div>
+
+      <div class="quiz-settings-row">
+        <div class="input-group">
+          <label for="select-category">Chủ đề bộ câu hỏi</label>
+          <select id="select-category"></select>
+        </div>
+        <div class="input-group">
+          <label for="select-count">Số câu / trận</label>
+          <select id="select-count">
+            <option value="8" selected>8 câu (~2 phút)</option>
+            <option value="12">12 câu (~3 phút)</option>
+            <option value="15">15 câu (~4 phút)</option>
+          </select>
+        </div>
       </div>
 
       <div class="mode-grid">
@@ -52,6 +68,9 @@
         <div style="font-size: 0.85rem; color: #94a3b8;">MÃ PHÒNG ĐẤU (GỬI VÀO NHÓM CHAT CÔNG TY)</div>
         <div id="lobby-pin" class="pin-code">000000</div>
         <div id="lobby-count" style="font-size: 0.85rem; color: #10b981;">1/20 đồng nghiệp</div>
+        <button id="btn-copy-invite" class="btn btn-secondary lobby-invite-btn">
+          🔗 Chép link mời vào phòng (1 chạm)
+        </button>
       </div>
 
       <div id="lobby-players" class="player-list"></div>
@@ -70,7 +89,6 @@
         Đang chờ chủ phòng bấm bắt đầu...
       </p>
     </section>
-
    <!-- MÀN HÌNH 3: ĐẤU TRƯỜNG CÂU HỎI -->
     <section id="screen-arena" class="card hidden">
       <div class="arena-header">

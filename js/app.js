@@ -1,4 +1,4 @@
-import { getQuizSet } from "./questions.js";
+import { QUESTION_CATEGORIES, getQuizSet } from "./questions.js";
 import { initBossKey } from "./bosskey.js";
 import {
   createArenaRoom,
@@ -53,10 +53,37 @@ function getPlayerName() {
   return raw;
 }
 
+function getSelectedQuizConfig() {
+  const category = document.getElementById("select-category")?.value || "all";
+  const count = Number(document.getElementById("select-count")?.value || 8);
+  return { category, count };
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   initBossKey();
+
+  // Nạp danh sách chủ đề
+  const catSelect = document.getElementById("select-category");
+  if (catSelect) {
+    catSelect.innerHTML = QUESTION_CATEGORIES.map(
+      (c) => `<option value="${c.id}">${c.label}</option>`
+    ).join("");
+  }
+
   const savedName = localStorage.getItem("dtkpi_name");
   if (savedName) document.getElementById("input-name").value = savedName;
+
+  // Tự động điền mã phòng nếu mở qua link mời ?pin=XXXXXX
+  const urlPin = new URLSearchParams(window.location.search).get("pin");
+  if (urlPin && /^\d{6}$/.test(urlPin)) {
+    const pinInput = document.getElementById("input-pin");
+    pinInput.value = urlPin;
+    if (!savedName) {
+      document.getElementById("input-name").focus();
+    } else {
+      document.getElementById("btn-join-room").focus();
+    }
+  }
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -65,8 +92,9 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-solo").addEventListener("click", () => {
     const name = getPlayerName();
     if (!name) return;
+    const { category, count } = getSelectedQuizConfig();
     resetMatchState("solo", name);
-    state.questions = getQuizSet(8);
+    state.questions = getQuizSet(count, category);
     showScreen("arena");
     renderQuestion(0);
   });
@@ -79,8 +107,9 @@ window.addEventListener("DOMContentLoaded", () => {
     btn.textContent = "Đang tạo phòng...";
 
     try {
+      const { category, count } = getSelectedQuizConfig();
       resetMatchState("multi", name);
-      const quiz = getQuizSet(8);
+      const quiz = getQuizSet(count, category);
       const { roomCode, uid } = await createArenaRoom(name, quiz, 20);
       state.roomCode = roomCode;
       state.uid = uid;
@@ -115,6 +144,8 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  document.getElementById("btn-copy-invite").addEventListener("click", copyRoomInviteLink);
+
   document.getElementById("btn-start-match").addEventListener("click", async () => {
     if (!state.isHost || !state.roomCode) return;
     await advanceArenaQuestion(state.roomCode, 0, false);
@@ -134,6 +165,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-back-home").addEventListener("click", () => {
     if (state.unsubscribe) state.unsubscribe();
     clearInterval(state.timerId);
+    window.history.replaceState({}, "", window.location.pathname);
     showScreen("home");
   });
 });
@@ -166,7 +198,10 @@ function resetMatchState(mode, name) {
   document.getElementById("life-skip").disabled = false;
   const deadlineBtn = document.getElementById("life-deadline");
   deadlineBtn.disabled = mode !== "multi";
-  deadlineBtn.title = mode === "multi" ? "Trừ 3 giây của tất cả đối thủ trong câu này" : "Chỉ dùng trong phòng đấu nhiều người";
+  deadlineBtn.title =
+    mode === "multi"
+      ? "Trừ 3 giây của tất cả đối thủ trong câu này"
+      : "Chỉ dùng trong phòng đấu nhiều người";
 }
 
 function enterLobby(roomCode) {
@@ -193,7 +228,6 @@ function enterLobby(roomCode) {
         renderQuestion(qIdx);
       }
 
-      // Kiểm tra đòn tấn công Gửi Deadline từ đối thủ trong câu hiện tại
       const qDeadlines = roomData.deadlines?.[qIdx];
       if (qDeadlines && renderedQ === qIdx) {
         Object.entries(qDeadlines).forEach(([attackerUid, info]) => {
@@ -209,6 +243,23 @@ function enterLobby(roomCode) {
       renderResults();
     }
   });
+}
+
+async function copyRoomInviteLink() {
+  if (!state.roomCode) return;
+  const inviteUrl = `${window.location.origin}/?pin=${state.roomCode}`;
+  const msg = `⚔️ Vào làm ván Đấu Trường KPI giờ nghỉ trưa nhé!\n🔑 Mã phòng: ${state.roomCode}\n👉 Bấm vào chơi ngay: ${inviteUrl}`;
+  const btn = document.getElementById("btn-copy-invite");
+
+  try {
+    await navigator.clipboard.writeText(msg);
+    btn.textContent = "✅ Đã chép link mời! Dán vào Zalo/Teams ngay";
+    setTimeout(() => {
+      btn.textContent = "🔗 Chép link mời vào phòng (1 chạm)";
+    }, 2500);
+  } catch {
+    alert(msg);
+  }
 }
 
 function showDeadlineAlert(message) {
@@ -292,12 +343,10 @@ function startQuestionTimer() {
     const pct = Math.max(0, 100 - (personalElapsed / totalMs) * 100);
     bar.style.width = `${pct}%`;
 
-    // Hết giờ cá nhân (kể cả khi bị trừ 3 giây bởi Deadline)
     if (personalElapsed >= totalMs && !state.answered) {
       handleSelectOption(-1);
     }
 
-    // Hết giờ chung của câu hỏi mới chuyển câu tiếp theo
     if (rawElapsed >= totalMs) {
       clearInterval(state.timerId);
       if (state.mode === "solo" || state.isHost) {

@@ -529,3 +529,39 @@ input[type="text"]:focus {
     opacity: 0;
   }
 }
+
+/* Bộ chọn chủ đề & Link mời phòng */
+.quiz-settings-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+}
+
+select {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0f172a;
+  color: var(--text);
+  font-size: 0.95rem;
+  outline: none;
+  cursor: pointer;
+}
+
+select:focus {
+  border-color: var(--primary);
+}
+
+.lobby-invite-btn {
+  margin-top: 12px;
+  padding: 9px 14px;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .quiz-settings-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
